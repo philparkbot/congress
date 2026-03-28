@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>U.S. Congress Age Explorer</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%; overflow: hidden;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f1117;
+      color: #e8eaf0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 16px 8px;
+    }
+
+    h1 { font-size: 1.25rem; font-weight: 700; margin-bottom: 2px; text-align: center; }
+
+    #subtitle {
+      font-size: 0.88rem; color: #8b9bb4; margin-bottom: 8px;
+      text-align: center; min-height: 1.2em;
+    }
+
+    /* ── chamber tabs ── */
+    .chamber-tabs {
+      display: flex; gap: 6px; margin-bottom: 8px;
+    }
+    .tab {
+      padding: 5px 16px; border-radius: 20px; border: 1.5px solid #3a4155;
+      background: transparent; color: #8b9bb4; font-size: 0.8rem;
+      font-weight: 600; cursor: pointer; transition: all 0.15s;
+    }
+    .tab:hover { border-color: #5b9cf6; color: #c0ccdf; }
+    .tab.active { background: #5b9cf6; border-color: #5b9cf6; color: #fff; }
+
+    /* ── playback controls ── */
+    .controls {
+      display: flex; flex-wrap: wrap; align-items: center;
+      gap: 10px; margin-bottom: 8px;
+      width: 100%; max-width: 860px; justify-content: center;
+    }
+
+    .slider-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1 1 400px; }
+
+    #congress-slider {
+      -webkit-appearance: none; width: 100%; height: 6px;
+      border-radius: 3px; background: #2a2f3d; outline: none; cursor: pointer;
+    }
+    #congress-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+      background: #5b9cf6; cursor: pointer;
+      box-shadow: 0 0 0 3px rgba(91,156,246,.25); transition: box-shadow .15s;
+    }
+    #congress-slider::-webkit-slider-thumb:hover { box-shadow: 0 0 0 6px rgba(91,156,246,.35); }
+
+    .tick-labels {
+      display: flex; justify-content: space-between; width: 100%;
+      font-size: 0.7rem; color: #5a6478; padding: 0 2px;
+    }
+
+    .btn-group { display: flex; gap: 8px; }
+    button {
+      padding: 6px 16px; border: none; border-radius: 8px;
+      font-size: 0.83rem; font-weight: 600; cursor: pointer;
+      transition: background .15s, transform .1s;
+    }
+    button:active { transform: scale(.96); }
+    #btn-play { background: #5b9cf6; color: #fff; min-width: 88px; }
+    #btn-play:hover { background: #4a8ae0; }
+    #btn-play.playing { background: #f05a5a; }
+    #btn-play.playing:hover { background: #d94444; }
+    #btn-reset { background: #2a2f3d; color: #aab4c8; }
+    #btn-reset:hover { background: #343a4d; }
+
+    .speed-wrap { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: #6b7a94; }
+    #speed-select {
+      background: #2a2f3d; color: #e8eaf0; border: 1px solid #3a4155;
+      border-radius: 6px; padding: 5px 8px; font-size: .82rem; cursor: pointer;
+    }
+
+    /* ── chart ── */
+    .chart-wrap {
+      width: 100%; max-width: 860px;
+      background: #181c27; border-radius: 16px;
+      padding: 16px 20px 8px;
+      box-shadow: 0 4px 32px rgba(0,0,0,.4);
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+    }
+    canvas { display: block; flex: 1; min-height: 0; }
+
+    .legend {
+      display: flex; justify-content: center; gap: 22px; margin-top: 8px; flex-shrink: 0;
+    }
+    .legend-item { display: flex; align-items: center; gap: 7px; font-size: .78rem; color: #8b9bb4; }
+    .legend-swatch { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+
+    .progress-bar-wrap {
+      width: 100%; max-width: 860px; height: 4px;
+      background: #2a2f3d; border-radius: 2px; margin-top: 6px; overflow: hidden; flex-shrink: 0;
+    }
+    #progress-bar { height: 100%; background: #5b9cf6; border-radius: 2px; width: 0%; transition: width .1s linear; }
+  </style>
+</head>
+<body>
+
+<h1>U.S. Congress — Age &amp; Party Composition</h1>
+<div id="subtitle">91st Congress · 1969–1970</div>
+
+<div class="chamber-tabs">
+  <button class="tab active" data-chamber="both">Both Chambers</button>
+  <button class="tab" data-chamber="senate">Senate</button>
+  <button class="tab" data-chamber="house">House</button>
+</div>
+
+<div class="controls">
+  <div class="slider-wrap">
+    <input type="range" id="congress-slider" min="0" max="28" value="0" step="1">
+    <div class="tick-labels">
+      <span>91st (1969)</span>
+      <span>100th (1987)</span>
+      <span>110th (2007)</span>
+      <span>119th (2025)</span>
+    </div>
+  </div>
+  <div class="btn-group">
+    <button id="btn-play">&#9654; Play</button>
+    <button id="btn-reset">&#8635; Reset</button>
+  </div>
+  <div class="speed-wrap">
+    <label for="speed-select">Speed</label>
+    <select id="speed-select">
+      <option value="2000">0.5×</option>
+      <option value="1000" selected>1×</option>
+      <option value="500">2×</option>
+      <option value="250">4×</option>
+    </select>
+  </div>
+</div>
+
+<div class="chart-wrap">
+  <canvas id="myChart"></canvas>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch" style="background:#e81b23"></div>Republican</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#3d52c4"></div>Democrat</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#9b4dca"></div>Independent</div>
+  </div>
+</div>
+<div class="progress-bar-wrap"><div id="progress-bar"></div></div>
+
+<script>
+const CONGRESS_DATA = [{"num": 91, "label": "91st", "years": "1969-1970", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 23, "Democrat": 28, "Independent": 0}, "40-49": {"Republican": 92, "Democrat": 96, "Independent": 0}, "50-59": {"Republican": 69, "Democrat": 102, "Independent": 0}, "60-69": {"Republican": 52, "Democrat": 59, "Independent": 0}, "70-79": {"Republican": 6, "Democrat": 20, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 5, "Independent": 0}, "40-49": {"Republican": 14, "Democrat": 11, "Independent": 0}, "50-59": {"Republican": 7, "Democrat": 21, "Independent": 0}, "60-69": {"Republican": 17, "Democrat": 13, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 8, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 22, "Democrat": 23, "Independent": 0}, "40-49": {"Republican": 78, "Democrat": 85, "Independent": 0}, "50-59": {"Republican": 62, "Democrat": 81, "Independent": 0}, "60-69": {"Republican": 35, "Democrat": 46, "Independent": 0}, "70-79": {"Republican": 2, "Democrat": 12, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 92, "label": "92nd", "years": "1971-1972", "both": {"20-29": {"Republican": 0, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 19, "Democrat": 30, "Independent": 0}, "40-49": {"Republican": 84, "Democrat": 96, "Independent": 0}, "50-59": {"Republican": 70, "Democrat": 108, "Independent": 1}, "60-69": {"Republican": 44, "Democrat": 60, "Independent": 0}, "70-79": {"Republican": 12, "Democrat": 19, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 2, "Democrat": 4, "Independent": 0}, "40-49": {"Republican": 13, "Democrat": 15, "Independent": 0}, "50-59": {"Republican": 10, "Democrat": 21, "Independent": 1}, "60-69": {"Republican": 11, "Democrat": 11, "Independent": 0}, "70-79": {"Republican": 8, "Democrat": 6, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 17, "Democrat": 26, "Independent": 0}, "40-49": {"Republican": 71, "Democrat": 81, "Independent": 0}, "50-59": {"Republican": 60, "Democrat": 87, "Independent": 0}, "60-69": {"Republican": 33, "Democrat": 49, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 13, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 93, "label": "93rd", "years": "1973-1974", "both": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 24, "Democrat": 28, "Independent": 0}, "40-49": {"Republican": 89, "Democrat": 95, "Independent": 0}, "50-59": {"Republican": 86, "Democrat": 102, "Independent": 1}, "60-69": {"Republican": 32, "Democrat": 62, "Independent": 0}, "70-79": {"Republican": 8, "Democrat": 19, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 3, "Independent": 0}, "40-49": {"Republican": 14, "Democrat": 15, "Independent": 0}, "50-59": {"Republican": 17, "Democrat": 20, "Independent": 1}, "60-69": {"Republican": 8, "Democrat": 15, "Independent": 0}, "70-79": {"Republican": 5, "Democrat": 6, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 24, "Democrat": 25, "Independent": 0}, "40-49": {"Republican": 75, "Democrat": 80, "Independent": 0}, "50-59": {"Republican": 69, "Democrat": 82, "Independent": 0}, "60-69": {"Republican": 24, "Democrat": 47, "Independent": 0}, "70-79": {"Republican": 3, "Democrat": 13, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 94, "label": "94th", "years": "1975-1976", "both": {"20-29": {"Republican": 1, "Democrat": 6, "Independent": 0}, "30-39": {"Republican": 24, "Democrat": 57, "Independent": 0}, "40-49": {"Republican": 65, "Democrat": 110, "Independent": 0}, "50-59": {"Republican": 70, "Democrat": 98, "Independent": 0}, "60-69": {"Republican": 21, "Democrat": 69, "Independent": 1}, "70-79": {"Republican": 7, "Democrat": 21, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 5, "Independent": 0}, "40-49": {"Republican": 9, "Democrat": 18, "Independent": 0}, "50-59": {"Republican": 17, "Democrat": 20, "Independent": 0}, "60-69": {"Republican": 6, "Democrat": 14, "Independent": 1}, "70-79": {"Republican": 7, "Democrat": 7, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 6, "Independent": 0}, "30-39": {"Republican": 23, "Democrat": 52, "Independent": 0}, "40-49": {"Republican": 56, "Democrat": 92, "Independent": 0}, "50-59": {"Republican": 53, "Democrat": 78, "Independent": 0}, "60-69": {"Republican": 15, "Democrat": 55, "Independent": 0}, "70-79": {"Republican": 0, "Democrat": 14, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 95, "label": "95th", "years": "1977-1978", "both": {"20-29": {"Republican": 2, "Democrat": 3, "Independent": 0}, "30-39": {"Republican": 26, "Democrat": 72, "Independent": 0}, "40-49": {"Republican": 65, "Democrat": 104, "Independent": 0}, "50-59": {"Republican": 68, "Democrat": 99, "Independent": 0}, "60-69": {"Republican": 20, "Democrat": 69, "Independent": 1}, "70-79": {"Republican": 7, "Democrat": 16, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 8, "Independent": 0}, "40-49": {"Republican": 12, "Democrat": 19, "Independent": 0}, "50-59": {"Republican": 18, "Democrat": 18, "Independent": 0}, "60-69": {"Republican": 4, "Democrat": 16, "Independent": 1}, "70-79": {"Republican": 6, "Democrat": 5, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 2, "Democrat": 3, "Independent": 0}, "30-39": {"Republican": 25, "Democrat": 64, "Independent": 0}, "40-49": {"Republican": 53, "Democrat": 85, "Independent": 0}, "50-59": {"Republican": 50, "Democrat": 81, "Independent": 0}, "60-69": {"Republican": 16, "Democrat": 53, "Independent": 0}, "70-79": {"Republican": 1, "Democrat": 11, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 96, "label": "96th", "years": "1979-1980", "both": {"20-29": {"Republican": 1, "Democrat": 4, "Independent": 0}, "30-39": {"Republican": 36, "Democrat": 73, "Independent": 0}, "40-49": {"Republican": 67, "Democrat": 92, "Independent": 0}, "50-59": {"Republican": 77, "Democrat": 98, "Independent": 0}, "60-69": {"Republican": 16, "Democrat": 59, "Independent": 1}, "70-79": {"Republican": 5, "Democrat": 14, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 3, "Democrat": 7, "Independent": 0}, "40-49": {"Republican": 17, "Democrat": 17, "Independent": 0}, "50-59": {"Republican": 16, "Democrat": 18, "Independent": 0}, "60-69": {"Republican": 1, "Democrat": 13, "Independent": 1}, "70-79": {"Republican": 4, "Democrat": 4, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 4, "Independent": 0}, "30-39": {"Republican": 33, "Democrat": 66, "Independent": 0}, "40-49": {"Republican": 50, "Democrat": 75, "Independent": 0}, "50-59": {"Republican": 61, "Democrat": 80, "Independent": 0}, "60-69": {"Republican": 15, "Democrat": 46, "Independent": 0}, "70-79": {"Republican": 1, "Democrat": 10, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 97, "label": "97th", "years": "1981-1982", "both": {"20-29": {"Republican": 8, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 45, "Democrat": 56, "Independent": 0}, "40-49": {"Republican": 87, "Democrat": 96, "Independent": 0}, "50-59": {"Republican": 85, "Democrat": 85, "Independent": 1}, "60-69": {"Republican": 20, "Democrat": 44, "Independent": 1}, "70-79": {"Republican": 5, "Democrat": 14, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 4, "Democrat": 6, "Independent": 0}, "40-49": {"Republican": 23, "Democrat": 12, "Independent": 0}, "50-59": {"Republican": 22, "Democrat": 16, "Independent": 0}, "60-69": {"Republican": 2, "Democrat": 10, "Independent": 1}, "70-79": {"Republican": 3, "Democrat": 3, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 8, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 41, "Democrat": 50, "Independent": 0}, "40-49": {"Republican": 64, "Democrat": 84, "Independent": 0}, "50-59": {"Republican": 63, "Democrat": 69, "Independent": 1}, "60-69": {"Republican": 18, "Democrat": 34, "Independent": 0}, "70-79": {"Republican": 2, "Democrat": 11, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 98, "label": "98th", "years": "1983-1984", "both": {"20-29": {"Republican": 2, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 32, "Democrat": 61, "Independent": 0}, "40-49": {"Republican": 73, "Democrat": 105, "Independent": 0}, "50-59": {"Republican": 84, "Democrat": 89, "Independent": 0}, "60-69": {"Republican": 29, "Democrat": 47, "Independent": 0}, "70-79": {"Republican": 2, "Democrat": 17, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 3, "Democrat": 3, "Independent": 0}, "40-49": {"Republican": 16, "Democrat": 14, "Independent": 0}, "50-59": {"Republican": 26, "Democrat": 13, "Independent": 0}, "60-69": {"Republican": 8, "Democrat": 12, "Independent": 0}, "70-79": {"Republican": 1, "Democrat": 2, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 2, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 29, "Democrat": 58, "Independent": 0}, "40-49": {"Republican": 57, "Democrat": 91, "Independent": 0}, "50-59": {"Republican": 58, "Democrat": 76, "Independent": 0}, "60-69": {"Republican": 21, "Democrat": 35, "Independent": 0}, "70-79": {"Republican": 1, "Democrat": 15, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 99, "label": "99th", "years": "1985-1986", "both": {"20-29": {"Republican": 2, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 31, "Democrat": 44, "Independent": 0}, "40-49": {"Republican": 76, "Democrat": 110, "Independent": 0}, "50-59": {"Republican": 91, "Democrat": 82, "Independent": 0}, "60-69": {"Republican": 34, "Democrat": 53, "Independent": 0}, "70-79": {"Republican": 3, "Democrat": 17, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 3, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 12, "Democrat": 15, "Independent": 0}, "50-59": {"Republican": 25, "Democrat": 13, "Independent": 0}, "60-69": {"Republican": 11, "Democrat": 16, "Independent": 0}, "70-79": {"Republican": 2, "Democrat": 2, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 2, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 28, "Democrat": 43, "Independent": 0}, "40-49": {"Republican": 64, "Democrat": 95, "Independent": 0}, "50-59": {"Republican": 66, "Democrat": 69, "Independent": 0}, "60-69": {"Republican": 23, "Democrat": 37, "Independent": 0}, "70-79": {"Republican": 1, "Democrat": 15, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 100, "label": "100th", "years": "1987-1988", "both": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 31, "Democrat": 40, "Independent": 0}, "40-49": {"Republican": 68, "Democrat": 124, "Independent": 0}, "50-59": {"Republican": 91, "Democrat": 82, "Independent": 0}, "60-69": {"Republican": 32, "Democrat": 49, "Independent": 0}, "70-79": {"Republican": 3, "Democrat": 24, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 3, "Democrat": 3, "Independent": 0}, "40-49": {"Republican": 13, "Democrat": 17, "Independent": 0}, "50-59": {"Republican": 20, "Democrat": 16, "Independent": 0}, "60-69": {"Republican": 8, "Democrat": 14, "Independent": 0}, "70-79": {"Republican": 1, "Democrat": 4, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 28, "Democrat": 37, "Independent": 0}, "40-49": {"Republican": 55, "Democrat": 107, "Independent": 0}, "50-59": {"Republican": 71, "Democrat": 66, "Independent": 0}, "60-69": {"Republican": 24, "Democrat": 35, "Independent": 0}, "70-79": {"Republican": 2, "Democrat": 20, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 101, "label": "101st", "years": "1989-1990", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 19, "Democrat": 28, "Independent": 0}, "40-49": {"Republican": 76, "Democrat": 125, "Independent": 0}, "50-59": {"Republican": 85, "Democrat": 92, "Independent": 0}, "60-69": {"Republican": 43, "Democrat": 55, "Independent": 0}, "70-79": {"Republican": 3, "Democrat": 23, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 13, "Democrat": 19, "Independent": 0}, "50-59": {"Republican": 24, "Democrat": 16, "Independent": 0}, "60-69": {"Republican": 9, "Democrat": 14, "Independent": 0}, "70-79": {"Republican": 0, "Democrat": 6, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 19, "Democrat": 28, "Independent": 0}, "40-49": {"Republican": 63, "Democrat": 106, "Independent": 0}, "50-59": {"Republican": 61, "Democrat": 76, "Independent": 0}, "60-69": {"Republican": 34, "Democrat": 41, "Independent": 0}, "70-79": {"Republican": 3, "Democrat": 17, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 102, "label": "102nd", "years": "1991-1992", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 18, "Democrat": 22, "Independent": 0}, "40-49": {"Republican": 61, "Democrat": 119, "Independent": 1}, "50-59": {"Republican": 75, "Democrat": 112, "Independent": 0}, "60-69": {"Republican": 56, "Democrat": 59, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 20, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 5, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 9, "Democrat": 16, "Independent": 0}, "50-59": {"Republican": 25, "Democrat": 23, "Independent": 0}, "60-69": {"Republican": 10, "Democrat": 16, "Independent": 0}, "70-79": {"Republican": 0, "Democrat": 5, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 18, "Democrat": 22, "Independent": 0}, "40-49": {"Republican": 52, "Democrat": 103, "Independent": 1}, "50-59": {"Republican": 50, "Democrat": 89, "Independent": 0}, "60-69": {"Republican": 46, "Democrat": 43, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 15, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 4, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 103, "label": "103rd", "years": "1993-1994", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 27, "Democrat": 25, "Independent": 0}, "40-49": {"Republican": 62, "Democrat": 111, "Independent": 0}, "50-59": {"Republican": 77, "Democrat": 106, "Independent": 1}, "60-69": {"Republican": 54, "Democrat": 60, "Independent": 0}, "70-79": {"Republican": 8, "Democrat": 17, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 6, "Democrat": 11, "Independent": 0}, "50-59": {"Republican": 26, "Democrat": 25, "Independent": 0}, "60-69": {"Republican": 11, "Democrat": 11, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 8, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 27, "Democrat": 24, "Independent": 0}, "40-49": {"Republican": 56, "Democrat": 100, "Independent": 0}, "50-59": {"Republican": 51, "Democrat": 81, "Independent": 1}, "60-69": {"Republican": 43, "Democrat": 49, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 9, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 104, "label": "104th", "years": "1995-1996", "both": {"20-29": {"Republican": 1, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 38, "Democrat": 14, "Independent": 0}, "40-49": {"Republican": 94, "Democrat": 82, "Independent": 0}, "50-59": {"Republican": 88, "Democrat": 90, "Independent": 2}, "60-69": {"Republican": 59, "Democrat": 49, "Independent": 0}, "70-79": {"Republican": 12, "Democrat": 16, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 2, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 10, "Democrat": 6, "Independent": 0}, "50-59": {"Republican": 19, "Democrat": 22, "Independent": 0}, "60-69": {"Republican": 18, "Democrat": 9, "Independent": 0}, "70-79": {"Republican": 6, "Democrat": 10, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 36, "Democrat": 14, "Independent": 0}, "40-49": {"Republican": 84, "Democrat": 76, "Independent": 0}, "50-59": {"Republican": 69, "Democrat": 68, "Independent": 2}, "60-69": {"Republican": 41, "Democrat": 40, "Independent": 0}, "70-79": {"Republican": 6, "Democrat": 6, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 105, "label": "105th", "years": "1997-1998", "both": {"20-29": {"Republican": 0, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 34, "Democrat": 14, "Independent": 0}, "40-49": {"Republican": 96, "Democrat": 73, "Independent": 0}, "50-59": {"Republican": 84, "Democrat": 111, "Independent": 1}, "60-69": {"Republican": 61, "Democrat": 47, "Independent": 0}, "70-79": {"Republican": 10, "Democrat": 13, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 12, "Democrat": 9, "Independent": 0}, "50-59": {"Republican": 19, "Democrat": 20, "Independent": 0}, "60-69": {"Republican": 18, "Democrat": 8, "Independent": 0}, "70-79": {"Republican": 4, "Democrat": 8, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 2, "Independent": 0}, "30-39": {"Republican": 33, "Democrat": 14, "Independent": 0}, "40-49": {"Republican": 84, "Democrat": 64, "Independent": 0}, "50-59": {"Republican": 65, "Democrat": 91, "Independent": 1}, "60-69": {"Republican": 43, "Democrat": 39, "Independent": 0}, "70-79": {"Republican": 6, "Democrat": 5, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 106, "label": "106th", "years": "1999-2000", "both": {"20-29": {"Republican": 1, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 20, "Democrat": 13, "Independent": 0}, "40-49": {"Republican": 84, "Democrat": 65, "Independent": 0}, "50-59": {"Republican": 98, "Democrat": 116, "Independent": 2}, "60-69": {"Republican": 57, "Democrat": 53, "Independent": 0}, "70-79": {"Republican": 19, "Democrat": 13, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 9, "Democrat": 9, "Independent": 0}, "50-59": {"Republican": 21, "Democrat": 20, "Independent": 0}, "60-69": {"Republican": 18, "Democrat": 10, "Independent": 0}, "70-79": {"Republican": 6, "Democrat": 5, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 19, "Democrat": 12, "Independent": 0}, "40-49": {"Republican": 75, "Democrat": 56, "Independent": 0}, "50-59": {"Republican": 77, "Democrat": 96, "Independent": 2}, "60-69": {"Republican": 39, "Democrat": 43, "Independent": 0}, "70-79": {"Republican": 13, "Democrat": 8, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 107, "label": "107th", "years": "2001-2002", "both": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 25, "Democrat": 12, "Independent": 0}, "40-49": {"Republican": 77, "Democrat": 63, "Independent": 0}, "50-59": {"Republican": 103, "Democrat": 117, "Independent": 2}, "60-69": {"Republican": 53, "Democrat": 59, "Independent": 1}, "70-79": {"Republican": 19, "Democrat": 15, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 12, "Democrat": 7, "Independent": 0}, "50-59": {"Republican": 17, "Democrat": 25, "Independent": 1}, "60-69": {"Republican": 17, "Democrat": 14, "Independent": 1}, "70-79": {"Republican": 4, "Democrat": 3, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 25, "Democrat": 12, "Independent": 0}, "40-49": {"Republican": 65, "Democrat": 56, "Independent": 0}, "50-59": {"Republican": 86, "Democrat": 92, "Independent": 1}, "60-69": {"Republican": 36, "Democrat": 45, "Independent": 0}, "70-79": {"Republican": 15, "Democrat": 12, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 108, "label": "108th", "years": "2003-2004", "both": {"20-29": {"Republican": 2, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 12, "Democrat": 14, "Independent": 0}, "40-49": {"Republican": 77, "Democrat": 49, "Independent": 0}, "50-59": {"Republican": 110, "Democrat": 104, "Independent": 0}, "60-69": {"Republican": 65, "Democrat": 73, "Independent": 2}, "70-79": {"Republican": 17, "Democrat": 15, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 8, "Democrat": 6, "Independent": 0}, "50-59": {"Republican": 18, "Democrat": 17, "Independent": 0}, "60-69": {"Republican": 18, "Democrat": 17, "Independent": 1}, "70-79": {"Republican": 6, "Democrat": 5, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 2, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 11, "Democrat": 13, "Independent": 0}, "40-49": {"Republican": 69, "Democrat": 43, "Independent": 0}, "50-59": {"Republican": 92, "Democrat": 87, "Independent": 0}, "60-69": {"Republican": 47, "Democrat": 56, "Independent": 1}, "70-79": {"Republican": 11, "Democrat": 10, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 109, "label": "109th", "years": "2005-2006", "both": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 10, "Democrat": 13, "Independent": 0}, "40-49": {"Republican": 73, "Democrat": 43, "Independent": 0}, "50-59": {"Republican": 114, "Democrat": 97, "Independent": 0}, "60-69": {"Republican": 70, "Democrat": 75, "Independent": 1}, "70-79": {"Republican": 19, "Democrat": 21, "Independent": 1}, "80-89": {"Republican": 4, "Democrat": 4, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 10, "Democrat": 7, "Independent": 0}, "50-59": {"Republican": 17, "Democrat": 13, "Independent": 0}, "60-69": {"Republican": 16, "Democrat": 17, "Independent": 0}, "70-79": {"Republican": 10, "Democrat": 5, "Independent": 1}, "80-89": {"Republican": 1, "Democrat": 4, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 10, "Democrat": 13, "Independent": 0}, "40-49": {"Republican": 63, "Democrat": 36, "Independent": 0}, "50-59": {"Republican": 97, "Democrat": 84, "Independent": 0}, "60-69": {"Republican": 54, "Democrat": 58, "Independent": 1}, "70-79": {"Republican": 9, "Democrat": 16, "Independent": 0}, "80-89": {"Republican": 3, "Democrat": 0, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 110, "label": "110th", "years": "2007-2008", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 9, "Democrat": 12, "Independent": 0}, "40-49": {"Republican": 56, "Democrat": 53, "Independent": 0}, "50-59": {"Republican": 100, "Democrat": 107, "Independent": 0}, "60-69": {"Republican": 64, "Democrat": 93, "Independent": 2}, "70-79": {"Republican": 24, "Democrat": 26, "Independent": 0}, "80-89": {"Republican": 4, "Democrat": 5, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 5, "Democrat": 6, "Independent": 0}, "50-59": {"Republican": 15, "Democrat": 17, "Independent": 0}, "60-69": {"Republican": 15, "Democrat": 17, "Independent": 2}, "70-79": {"Republican": 14, "Democrat": 6, "Independent": 0}, "80-89": {"Republican": 1, "Democrat": 4, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 9, "Democrat": 12, "Independent": 0}, "40-49": {"Republican": 51, "Democrat": 47, "Independent": 0}, "50-59": {"Republican": 85, "Democrat": 90, "Independent": 0}, "60-69": {"Republican": 49, "Democrat": 76, "Independent": 0}, "70-79": {"Republican": 10, "Democrat": 20, "Independent": 0}, "80-89": {"Republican": 3, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 111, "label": "111st", "years": "2009-2010", "both": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 13, "Democrat": 17, "Independent": 0}, "40-49": {"Republican": 45, "Democrat": 54, "Independent": 0}, "50-59": {"Republican": 84, "Democrat": 109, "Independent": 0}, "60-69": {"Republican": 58, "Democrat": 109, "Independent": 2}, "70-79": {"Republican": 23, "Democrat": 39, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 4, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 1, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 4, "Democrat": 8, "Independent": 0}, "50-59": {"Republican": 13, "Democrat": 20, "Independent": 0}, "60-69": {"Republican": 14, "Democrat": 23, "Independent": 2}, "70-79": {"Republican": 11, "Democrat": 9, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 1, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 12, "Democrat": 16, "Independent": 0}, "40-49": {"Republican": 41, "Democrat": 46, "Independent": 0}, "50-59": {"Republican": 71, "Democrat": 89, "Independent": 0}, "60-69": {"Republican": 44, "Democrat": 86, "Independent": 0}, "70-79": {"Republican": 12, "Democrat": 30, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 112, "label": "112nd", "years": "2011-2012", "both": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 20, "Democrat": 10, "Independent": 0}, "40-49": {"Republican": 73, "Democrat": 32, "Independent": 0}, "50-59": {"Republican": 110, "Democrat": 80, "Independent": 0}, "60-69": {"Republican": 65, "Democrat": 92, "Independent": 2}, "70-79": {"Republican": 20, "Democrat": 36, "Independent": 0}, "80-89": {"Republican": 4, "Democrat": 8, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 2, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 5, "Democrat": 5, "Independent": 0}, "50-59": {"Republican": 18, "Democrat": 13, "Independent": 0}, "60-69": {"Republican": 14, "Democrat": 21, "Independent": 2}, "70-79": {"Republican": 9, "Democrat": 9, "Independent": 0}, "80-89": {"Republican": 0, "Democrat": 3, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 18, "Democrat": 9, "Independent": 0}, "40-49": {"Republican": 68, "Democrat": 27, "Independent": 0}, "50-59": {"Republican": 92, "Democrat": 67, "Independent": 0}, "60-69": {"Republican": 51, "Democrat": 71, "Independent": 0}, "70-79": {"Republican": 11, "Democrat": 27, "Independent": 0}, "80-89": {"Republican": 4, "Democrat": 5, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 113, "label": "113rd", "years": "2013-2014", "both": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 22, "Democrat": 13, "Independent": 0}, "40-49": {"Republican": 61, "Democrat": 38, "Independent": 0}, "50-59": {"Republican": 103, "Democrat": 75, "Independent": 0}, "60-69": {"Republican": 78, "Democrat": 99, "Independent": 1}, "70-79": {"Republican": 18, "Democrat": 35, "Independent": 1}, "80-89": {"Republican": 4, "Democrat": 6, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 7, "Democrat": 8, "Independent": 0}, "50-59": {"Republican": 13, "Democrat": 17, "Independent": 0}, "60-69": {"Republican": 17, "Democrat": 20, "Independent": 1}, "70-79": {"Republican": 9, "Democrat": 10, "Independent": 1}, "80-89": {"Republican": 0, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 22, "Democrat": 12, "Independent": 0}, "40-49": {"Republican": 54, "Democrat": 30, "Independent": 0}, "50-59": {"Republican": 90, "Democrat": 58, "Independent": 0}, "60-69": {"Republican": 61, "Democrat": 79, "Independent": 0}, "70-79": {"Republican": 9, "Democrat": 25, "Independent": 0}, "80-89": {"Republican": 4, "Democrat": 5, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 114, "label": "114th", "years": "2015-2016", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 21, "Democrat": 11, "Independent": 0}, "40-49": {"Republican": 63, "Democrat": 31, "Independent": 0}, "50-59": {"Republican": 115, "Democrat": 61, "Independent": 1}, "60-69": {"Republican": 80, "Democrat": 92, "Independent": 0}, "70-79": {"Republican": 21, "Democrat": 37, "Independent": 2}, "80-89": {"Republican": 6, "Democrat": 6, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 9, "Democrat": 5, "Independent": 0}, "50-59": {"Republican": 17, "Democrat": 13, "Independent": 0}, "60-69": {"Republican": 14, "Democrat": 18, "Independent": 0}, "70-79": {"Republican": 9, "Democrat": 7, "Independent": 2}, "80-89": {"Republican": 4, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 20, "Democrat": 11, "Independent": 0}, "40-49": {"Republican": 54, "Democrat": 26, "Independent": 0}, "50-59": {"Republican": 98, "Democrat": 48, "Independent": 1}, "60-69": {"Republican": 66, "Democrat": 74, "Independent": 0}, "70-79": {"Republican": 12, "Democrat": 30, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 5, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 115, "label": "115th", "years": "2017-2018", "both": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 18, "Democrat": 11, "Independent": 0}, "40-49": {"Republican": 56, "Democrat": 27, "Independent": 0}, "50-59": {"Republican": 110, "Democrat": 74, "Independent": 0}, "60-69": {"Republican": 97, "Democrat": 92, "Independent": 0}, "70-79": {"Republican": 19, "Democrat": 41, "Independent": 2}, "80-89": {"Republican": 8, "Democrat": 8, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 8, "Democrat": 5, "Independent": 0}, "50-59": {"Republican": 14, "Democrat": 15, "Independent": 0}, "60-69": {"Republican": 19, "Democrat": 22, "Independent": 0}, "70-79": {"Republican": 8, "Democrat": 6, "Independent": 2}, "80-89": {"Republican": 6, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 17, "Democrat": 11, "Independent": 0}, "40-49": {"Republican": 48, "Democrat": 22, "Independent": 0}, "50-59": {"Republican": 96, "Democrat": 59, "Independent": 0}, "60-69": {"Republican": 78, "Democrat": 70, "Independent": 0}, "70-79": {"Republican": 11, "Democrat": 35, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 7, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 116, "label": "116th", "years": "2019-2020", "both": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 15, "Democrat": 24, "Independent": 0}, "40-49": {"Republican": 54, "Democrat": 49, "Independent": 1}, "50-59": {"Republican": 76, "Democrat": 64, "Independent": 1}, "60-69": {"Republican": 86, "Democrat": 83, "Independent": 0}, "70-79": {"Republican": 23, "Democrat": 55, "Independent": 3}, "80-89": {"Republican": 6, "Democrat": 8, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 0, "Independent": 0}, "40-49": {"Republican": 9, "Democrat": 4, "Independent": 1}, "50-59": {"Republican": 11, "Democrat": 11, "Independent": 0}, "60-69": {"Republican": 23, "Democrat": 19, "Independent": 0}, "70-79": {"Republican": 6, "Democrat": 9, "Independent": 3}, "80-89": {"Republican": 4, "Democrat": 1, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 14, "Democrat": 24, "Independent": 0}, "40-49": {"Republican": 45, "Democrat": 45, "Independent": 0}, "50-59": {"Republican": 65, "Democrat": 53, "Independent": 1}, "60-69": {"Republican": 63, "Democrat": 64, "Independent": 0}, "70-79": {"Republican": 17, "Democrat": 46, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 7, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 117, "label": "117th", "years": "2021-2022", "both": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 20, "Democrat": 17, "Independent": 0}, "40-49": {"Republican": 52, "Democrat": 51, "Independent": 1}, "50-59": {"Republican": 81, "Democrat": 65, "Independent": 0}, "60-69": {"Republican": 92, "Democrat": 75, "Independent": 0}, "70-79": {"Republican": 23, "Democrat": 60, "Independent": 3}, "80-89": {"Republican": 5, "Democrat": 12, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 0, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 6, "Democrat": 6, "Independent": 1}, "50-59": {"Republican": 11, "Democrat": 10, "Independent": 0}, "60-69": {"Republican": 26, "Democrat": 16, "Independent": 0}, "70-79": {"Republican": 5, "Democrat": 13, "Independent": 3}, "80-89": {"Republican": 3, "Democrat": 2, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 1, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 20, "Democrat": 16, "Independent": 0}, "40-49": {"Republican": 46, "Democrat": 45, "Independent": 0}, "50-59": {"Republican": 70, "Democrat": 55, "Independent": 0}, "60-69": {"Republican": 66, "Democrat": 59, "Independent": 0}, "70-79": {"Republican": 18, "Democrat": 47, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 10, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 118, "label": "118th", "years": "2023-2024", "both": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 18, "Democrat": 21, "Independent": 0}, "40-49": {"Republican": 56, "Democrat": 60, "Independent": 1}, "50-59": {"Republican": 83, "Democrat": 56, "Independent": 0}, "60-69": {"Republican": 86, "Democrat": 67, "Independent": 0}, "70-79": {"Republican": 34, "Democrat": 56, "Independent": 2}, "80-89": {"Republican": 4, "Democrat": 11, "Independent": 1}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 5, "Democrat": 5, "Independent": 1}, "50-59": {"Republican": 13, "Democrat": 12, "Independent": 0}, "60-69": {"Republican": 18, "Democrat": 16, "Independent": 0}, "70-79": {"Republican": 12, "Democrat": 16, "Independent": 2}, "80-89": {"Republican": 2, "Democrat": 1, "Independent": 1}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 17, "Democrat": 20, "Independent": 0}, "40-49": {"Republican": 51, "Democrat": 55, "Independent": 0}, "50-59": {"Republican": 70, "Democrat": 44, "Independent": 0}, "60-69": {"Republican": 68, "Democrat": 51, "Independent": 0}, "70-79": {"Republican": 22, "Democrat": 40, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 10, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}, {"num": 119, "label": "119th", "years": "2025-2026", "both": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 16, "Democrat": 23, "Independent": 0}, "40-49": {"Republican": 58, "Democrat": 52, "Independent": 0}, "50-59": {"Republican": 78, "Democrat": 64, "Independent": 0}, "60-69": {"Republican": 79, "Democrat": 57, "Independent": 0}, "70-79": {"Republican": 43, "Democrat": 57, "Independent": 0}, "80-89": {"Republican": 5, "Democrat": 12, "Independent": 2}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "senate": {"20-29": {"Republican": 0, "Democrat": 0, "Independent": 0}, "30-39": {"Republican": 1, "Democrat": 1, "Independent": 0}, "40-49": {"Republican": 8, "Democrat": 3, "Independent": 0}, "50-59": {"Republican": 11, "Democrat": 11, "Independent": 0}, "60-69": {"Republican": 16, "Democrat": 17, "Independent": 0}, "70-79": {"Republican": 16, "Democrat": 12, "Independent": 0}, "80-89": {"Republican": 2, "Democrat": 1, "Independent": 2}, "90-99": {"Republican": 1, "Democrat": 0, "Independent": 0}}, "house": {"20-29": {"Republican": 0, "Democrat": 1, "Independent": 0}, "30-39": {"Republican": 15, "Democrat": 22, "Independent": 0}, "40-49": {"Republican": 50, "Democrat": 49, "Independent": 0}, "50-59": {"Republican": 67, "Democrat": 53, "Independent": 0}, "60-69": {"Republican": 63, "Democrat": 40, "Independent": 0}, "70-79": {"Republican": 27, "Democrat": 45, "Independent": 0}, "80-89": {"Republican": 3, "Democrat": 11, "Independent": 0}, "90-99": {"Republican": 0, "Democrat": 0, "Independent": 0}}}];
+
+const BUCKETS  = ["20-29","30-39","40-49","50-59","60-69","70-79","80-89","90-99"];
+const PARTIES  = ["Republican","Democrat","Independent"];
+const COLORS   = { Republican:"#e81b23", Democrat:"#3d52c4", Independent:"#9b4dca" };
+
+// Convert raw counts for a given congress + chamber key to % of total
+function toPercent(congressData, chamberKey) {
+  const counts = congressData[chamberKey];
+  const total  = BUCKETS.reduce((s, b) =>
+    s + PARTIES.reduce((s2, p) => s2 + counts[b][p], 0), 0);
+  if (total === 0) return PARTIES.map(() => BUCKETS.map(() => 0));
+  return PARTIES.map(party =>
+    BUCKETS.map(b => parseFloat(((counts[b][party] / total) * 100).toFixed(2)))
+  );
+}
+
+// ── Chart ────────────────────────────────────────────────────────────────────
+const ctx = document.getElementById("myChart").getContext("2d");
+
+// Custom plugin: percentage labels inside each segment
+const labelPlugin = {
+  id: "pctLabels",
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    chart.data.datasets.forEach((ds, dsIdx) => {
+      const meta = chart.getDatasetMeta(dsIdx);
+      if (meta.hidden) return;
+      meta.data.forEach((bar, i) => {
+        const val = ds.data[i];
+        if (val < 1.2) return;   // skip tiny slivers
+        const { x, y, width, height } = bar.getProps(["x","y","width","height"], true);
+        if (height < 13) return;
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.font = `600 ${Math.min(11, height * 0.52)}px -apple-system, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(val.toFixed(1) + "%", x, y + height / 2);
+        ctx.restore();
+      });
+    });
+  }
+};
+
+function makeDatasets(idx, chamberKey) {
+  const pct = toPercent(CONGRESS_DATA[idx], chamberKey);
+  return PARTIES.map((party, pi) => ({
+    label: party,
+    data: pct[pi],
+    backgroundColor: COLORS[party],
+    borderWidth: 0,
+  }));
+}
+
+const chart = new Chart(ctx, {
+  type: "bar",
+  data: { labels: BUCKETS, datasets: makeDatasets(0, "both") },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 350, easing: "easeInOutQuart" },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          title: items => `Age group ${items[0].label}`,
+          label: item => ` ${item.dataset.label}: ${item.raw.toFixed(1)}% of total`,
+        }
+      }
+    },
+    scales: {
+      x: {
+        stacked: true,
+        grid: { display: false },
+        ticks: { color: "#8b9bb4", font: { size: 12 } },
+        title: { display: true, text: "Age Group", color: "#6b7a94", font: { size: 13 } },
+      },
+      y: {
+        stacked: true,
+        min: 0,
+        max: 100,
+        grid: { color: "rgba(255,255,255,0.06)" },
+        ticks: {
+          color: "#8b9bb4", font: { size: 12 }, stepSize: 10,
+          callback: v => v + "%",
+        },
+        title: { display: true, text: "% of Total Members", color: "#6b7a94", font: { size: 13 } },
+      }
+    }
+  },
+  plugins: [labelPlugin],
+});
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let currentIdx    = 0;
+let currentChamber = "both";
+let playing = false;
+let timer   = null;
+
+const slider      = document.getElementById("congress-slider");
+const subtitle    = document.getElementById("subtitle");
+const btnPlay     = document.getElementById("btn-play");
+const btnReset    = document.getElementById("btn-reset");
+const speedSelect = document.getElementById("speed-select");
+const progressBar = document.getElementById("progress-bar");
+const tabs        = document.querySelectorAll(".tab");
+
+function updateChart(idx, chamber, animate = true) {
+  if (idx !== undefined) currentIdx = idx;
+  if (chamber !== undefined) currentChamber = chamber;
+
+  const d = CONGRESS_DATA[currentIdx];
+  chart.data.datasets = makeDatasets(currentIdx, currentChamber);
+  chart.update(animate ? undefined : 'none');
+
+  const chamberLabel = { both: "Both Chambers", senate: "Senate", house: "House of Representatives" };
+  subtitle.textContent = `${d.label} Congress · ${d.years.replace("-","–")} · ${chamberLabel[currentChamber]}`;
+  slider.value = currentIdx;
+  progressBar.style.width = (currentIdx / (CONGRESS_DATA.length - 1) * 100) + "%";
+}
+
+function stopPlayback() {
+  playing = false; clearInterval(timer); timer = null;
+  btnPlay.textContent = "▶ Play"; btnPlay.classList.remove("playing");
+}
+function startPlayback() {
+  playing = true; btnPlay.textContent = "⏸ Pause"; btnPlay.classList.add("playing");
+  const ms = parseInt(speedSelect.value, 10);
+  timer = setInterval(() => {
+    const next = currentIdx + 1;
+    if (next >= CONGRESS_DATA.length) stopPlayback();
+    else updateChart(next, undefined, false);
+  }, ms);
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+tabs.forEach(tab => {
+  tab.addEventListener("click", () => {
+    tabs.forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    updateChart(undefined, tab.dataset.chamber);
+  });
+});
+
+slider.addEventListener("input", () => {
+  stopPlayback(); updateChart(parseInt(slider.value, 10));
+});
+btnPlay.addEventListener("click", () => {
+  if (playing) { stopPlayback(); }
+  else { if (currentIdx >= CONGRESS_DATA.length - 1) updateChart(0); startPlayback(); }
+});
+btnReset.addEventListener("click", () => { stopPlayback(); updateChart(0); });
+speedSelect.addEventListener("change", () => { if (playing) { stopPlayback(); startPlayback(); } });
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") { stopPlayback(); updateChart(Math.min(currentIdx+1, CONGRESS_DATA.length-1)); }
+  if (e.key === "ArrowLeft")  { stopPlayback(); updateChart(Math.max(currentIdx-1, 0)); }
+  if (e.key === " ")          { e.preventDefault(); btnPlay.click(); }
+});
+
+updateChart(0, "both");
+</script>
+</body>
+</html>

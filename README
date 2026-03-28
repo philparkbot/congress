@@ -1,0 +1,9 @@
+This repo contains visualization on the demographics of US Members of Congress.
+
+congress_explorer.html: a web page with stacked bar charts of 10-year age groups for House, Senate, and both. This contains historical data of each Congress since 1970. This page also contains a play button to visualize the distribution changes over time.
+
+mediage_age_chart.html: a simple plot of the median age of Members of Congress since 1970
+
+congress_age_chart.png, house_age_chart.png, senate_age_chart.png: static images of the latest age distribution in Congress as of this writing (119th)
+
+median_age_chart.png: static image of the median age of House, Senate, and both chambers since 1970.

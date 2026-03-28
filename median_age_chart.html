@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>U.S. Congress — Median Age Over Time</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f1117;
+      color: #e8eaf0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 16px 12px;
+    }
+
+    h1 { font-size: 1.25rem; font-weight: 700; margin-bottom: 3px; text-align: center; }
+
+    #subtitle {
+      font-size: 0.85rem; color: #8b9bb4; margin-bottom: 14px; text-align: center;
+    }
+
+    .chart-wrap {
+      width: 100%; max-width: 900px;
+      background: #181c27; border-radius: 16px;
+      padding: 20px 24px 14px;
+      box-shadow: 0 4px 32px rgba(0,0,0,.4);
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+    }
+
+    canvas { display: block; flex: 1; min-height: 0; }
+
+    .legend {
+      display: flex; justify-content: center; gap: 28px; margin-top: 10px; flex-shrink: 0;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: #8b9bb4; }
+    .legend-line {
+      width: 24px; height: 3px; border-radius: 2px; flex-shrink: 0; position: relative;
+    }
+    .legend-line::after {
+      content: '';
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      width: 9px; height: 9px; border-radius: 50%;
+      background: inherit;
+      filter: brightness(1.3);
+    }
+  </style>
+</head>
+<body>
+
+<h1>U.S. Congress — Median Age Over Time</h1>
+<p id="subtitle">91st–119th Congress · 1969–2026</p>
+
+<div class="chart-wrap">
+  <canvas id="myChart"></canvas>
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-line" style="background:#a78bfa"></div>
+      Both Chambers
+    </div>
+    <div class="legend-item">
+      <div class="legend-line" style="background:#34d399"></div>
+      Senate
+    </div>
+    <div class="legend-item">
+      <div class="legend-line" style="background:#60a5fa"></div>
+      House
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = [{"num": 91, "label": "91st", "years": "1969-1970", "start_year": 1969, "both": 52, "senate": 56, "house": 51.0}, {"num": 92, "label": "92nd", "years": "1971-1972", "start_year": 1971, "both": 52.0, "senate": 55.0, "house": 51.0}, {"num": 93, "label": "93rd", "years": "1973-1974", "start_year": 1973, "both": 51.0, "senate": 55.0, "house": 50.0}, {"num": 94, "label": "94th", "years": "1975-1976", "start_year": 1975, "both": 50.0, "senate": 53.5, "house": 49.0}, {"num": 95, "label": "95th", "years": "1977-1978", "start_year": 1977, "both": 50.0, "senate": 53, "house": 49}, {"num": 96, "label": "96th", "years": "1979-1980", "start_year": 1979, "both": 49, "senate": 52.0, "house": 49}, {"num": 97, "label": "97th", "years": "1981-1982", "start_year": 1981, "both": 49.0, "senate": 51.5, "house": 48.0}, {"num": 98, "label": "98th", "years": "1983-1984", "start_year": 1983, "both": 49.0, "senate": 52, "house": 48}, {"num": 99, "label": "99th", "years": "1985-1986", "start_year": 1985, "both": 50, "senate": 53.0, "house": 49}, {"num": 100, "label": "100th", "years": "1987-1988", "start_year": 1987, "both": 50, "senate": 53, "house": 49.0}, {"num": 101, "label": "101st", "years": "1989-1990", "start_year": 1989, "both": 51, "senate": 54, "house": 50.0}, {"num": 102, "label": "102nd", "years": "1991-1992", "start_year": 1991, "both": 52, "senate": 56.0, "house": 51}, {"num": 103, "label": "103rd", "years": "1993-1994", "start_year": 1993, "both": 51.5, "senate": 57.0, "house": 50.0}, {"num": 104, "label": "104th", "years": "1995-1996", "start_year": 1995, "both": 52, "senate": 57, "house": 50.0}, {"num": 105, "label": "105th", "years": "1997-1998", "start_year": 1997, "both": 52, "senate": 56.0, "house": 51}, {"num": 106, "label": "106th", "years": "1999-2000", "start_year": 1999, "both": 53.0, "senate": 57.0, "house": 52.0}, {"num": 107, "label": "107th", "years": "2001-2002", "start_year": 2001, "both": 54.0, "senate": 58, "house": 53}, {"num": 108, "label": "108th", "years": "2003-2004", "start_year": 2003, "both": 55.0, "senate": 59.0, "house": 55.0}, {"num": 109, "label": "109th", "years": "2005-2006", "start_year": 2005, "both": 56.0, "senate": 60, "house": 56}, {"num": 110, "label": "110th", "years": "2007-2008", "start_year": 2007, "both": 57, "senate": 62.0, "house": 56}, {"num": 111, "label": "111st", "years": "2009-2010", "start_year": 2009, "both": 57, "senate": 61.0, "house": 57}, {"num": 112, "label": "112nd", "years": "2011-2012", "start_year": 2011, "both": 58, "senate": 60.5, "house": 57}, {"num": 113, "label": "113rd", "years": "2013-2014", "start_year": 2013, "both": 57, "senate": 61, "house": 57.0}, {"num": 114, "label": "114th", "years": "2015-2016", "start_year": 2015, "both": 58, "senate": 61.0, "house": 57}, {"num": 115, "label": "115th", "years": "2017-2018", "start_year": 2017, "both": 59, "senate": 62, "house": 58.0}, {"num": 116, "label": "116th", "years": "2019-2020", "start_year": 2019, "both": 58.0, "senate": 63.0, "house": 57.0}, {"num": 117, "label": "117th", "years": "2021-2022", "start_year": 2021, "both": 59.0, "senate": 64, "house": 58}, {"num": 118, "label": "118th", "years": "2023-2024", "start_year": 2023, "both": 58, "senate": 64.0, "house": 57}, {"num": 119, "label": "119th", "years": "2025-2026", "start_year": 2025, "both": 58.0, "senate": 64.0, "house": 57.0}];
+
+const labels = DATA.map(d => `${d.label}\n(${d.start_year})`);
+
+const dotPlugin = {
+  id: 'highlightDot',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    chart.data.datasets.forEach((ds, di) => {
+      const meta = chart.getDatasetMeta(di);
+      meta.data.forEach((pt, i) => {
+        const { x, y } = pt.getProps(['x','y'], true);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = ds.borderColor;
+        ctx.strokeStyle = '#181c27';
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    });
+  }
+};
+
+new Chart(document.getElementById('myChart').getContext('2d'), {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [
+      {
+        label: 'Both Chambers',
+        data: DATA.map(d => d.both),
+        borderColor: '#a78bfa',
+        backgroundColor: 'rgba(167,139,250,0.08)',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0.35,
+        fill: false,
+      },
+      {
+        label: 'Senate',
+        data: DATA.map(d => d.senate),
+        borderColor: '#34d399',
+        backgroundColor: 'rgba(52,211,153,0.08)',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0.35,
+        fill: false,
+      },
+      {
+        label: 'House',
+        data: DATA.map(d => d.house),
+        borderColor: '#60a5fa',
+        backgroundColor: 'rgba(96,165,250,0.08)',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0.35,
+        fill: false,
+      },
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#1e2433',
+        borderColor: '#3a4155',
+        borderWidth: 1,
+        titleColor: '#c0ccdf',
+        bodyColor: '#8b9bb4',
+        padding: 12,
+        callbacks: {
+          title: items => {
+            const d = DATA[items[0].dataIndex];
+            return `${d.label} Congress · ${d.years.replace('-','–')}`;
+          },
+          label: item => ` ${item.dataset.label}: ${item.raw} yrs`,
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(255,255,255,0.05)' },
+        ticks: {
+          color: '#6b7a94',
+          font: { size: 11 },
+          maxRotation: 45,
+          callback: (_, i) => {
+            const d = DATA[i];
+            // show every 4th label to avoid crowding
+            return i % 4 === 0 ? `${d.label} (${d.start_year})` : '';
+          }
+        },
+      },
+      y: {
+        min: 44,
+        max: 68,
+        grid: { color: 'rgba(255,255,255,0.06)' },
+        ticks: {
+          color: '#8b9bb4',
+          font: { size: 12 },
+          stepSize: 2,
+          callback: v => v + ' yrs',
+        },
+        title: {
+          display: true,
+          text: 'Median Age',
+          color: '#6b7a94',
+          font: { size: 13 },
+        }
+      }
+    }
+  },
+  plugins: [dotPlugin],
+});
+</script>
+</body>
+</html>
